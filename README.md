@@ -8,20 +8,20 @@ An R Markdown analysis of transition time in Ironman Ireland 2022. The project d
 - [Rendered report](reports/ironman_ireland_2022.html) — supplied HTML report.
 - [Package installer](install_packages.R) — installs the packages required by the report.
 - [RStudio project](ironman-ireland-transition-analysis.Rproj) — project settings.
-- [Data notes](data/README.md) — expected dataset location and sharing reminder.
+- [Data notes](data/README.md) — dataset location and sharing reminder.
 
 ## Run the analysis
 
-The source data file was not present in the supplied project folder. Obtain it from an authorized source and save it as data/ironman (1).Rdata before knitting. The R Markdown source checks for this file and stops with a clear message if it is missing.
+The source dataset is included at `data/ironman.Rdata`. The R Markdown source loads this file automatically.
 
-Open the RStudio project file, then run:
+Open the `.Rproj` file in RStudio, then run:
 
 ```r
 source("install_packages.R")
 rmarkdown::render("analysis/ironman_ireland_2022.Rmd")
 ```
 
-You can also install packages manually:
+You can also install the packages manually:
 
 ```r
 install.packages(c("tidyverse", "lubridate", "hms", "scales", "rmarkdown"))

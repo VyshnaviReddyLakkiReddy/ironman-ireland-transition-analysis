@@ -51,9 +51,9 @@ library(scales)
 
 ```{r}
 # Load Data
-data_path <- file.path("data", "ironman (1).Rdata")
+data_path <- file.path("data", "ironman.Rdata")
 if (!file.exists(data_path)) {
-  stop("Dataset not found at data/ironman (1).Rdata. See data/README.md for details.")
+  stop("Dataset not found at data/ironman.Rdata. See data/README.md for details.")
 }
 load(data_path)
 

@@ -1,1 +1,1 @@
-The required source dataset was not included in the files supplied for this project. Place the authorized dataset here as ironman (1).Rdata before running the analysis. Confirm its license and attribution before sharing.
+The project source dataset is included as ironman.Rdata. The analysis loads it from this directory. Before making the repository public or redistributing the dataset, confirm its source, license, privacy implications, and required attribution.
