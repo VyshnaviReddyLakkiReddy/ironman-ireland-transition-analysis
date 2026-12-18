@@ -1,0 +1,332 @@
+---
+title: 'The Fourth Discipline: Ironman Ireland 2022 Analysis'
+author: "Group E : Ironman"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float: true
+    code_folding: hide
+    df_print: paged
+  pdf_document:
+    toc: true
+---
+# **1. INTRODUCTION**
+
+Triathlon is traditionally defined by three disciplines: Swim, Bike, and Run. However, the clock never stops. The time spent changing gear between disciplines—known as **Transition 1 (T1)** and **Transition 2 (T2)**—is often referred to by coaches as the "Fourth Discipline."
+
+This project analyzes the **Ironman Ireland 2022** dataset to investigate whether transition efficiency is merely a logistical necessity or a significant predictor of competitive success. The dataset details the performance of athletes including demographic details (Nationality, Age Group), rank, and split times across all events.
+
+**Research Questions:**
+1.  **The Hidden Time:** How much time do athletes actually spend in transition?
+2.  **Performance Impact:** Does transition efficiency correlate with overall race success?
+3.  **Demographics:** Does age impact the consistency and speed of these technical changeovers?
+
+---
+
+# **2. DATA ADJUSTMENTS**
+
+To prepare the data for analysis, we performed the following cleaning and feature engineering steps:
+
+1.  **Deriving the Hidden Variable:**
+    The raw dataset contained split times for the three sports but did not explicitly list columns for T1 or T2. We observed that the Total Time was greater than the sum of the splits. We calculated the **Combined Transition Time** (representing T1 + T2) using the residual formula:
+    $$\text{Combined Transition} = \text{Total} - (\text{Swim} + \text{Bike} + \text{Run})$$
+
+2.  **Time Conversion:**
+    All timing data was originally in "HH:MM:SS" string format. We utilized the `lubridate` library to convert these strings into **numeric minutes** to allow for statistical correlation and regression analysis.
+
+3.  **Data Cleaning:**
+    We filtered out athletes with missing total times (DNF/DNS) and removed anomalous rows where calculation errors resulted in negative time values.
+```{r setup, include=FALSE}
+knitr::opts_knit$set(root.dir = "..")
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+library(tidyverse)
+library(lubridate)
+library(hms)
+library(ggplot2)
+library(scales)
+```
+
+
+```{r}
+# Load Data
+data_path <- file.path("data", "ironman (1).Rdata")
+if (!file.exists(data_path)) {
+  stop("Dataset not found at data/ironman (1).Rdata. See data/README.md for details.")
+}
+load(data_path)
+
+time_to_min <- function(t) {
+  t <- as.character(t)
+  period <- lubridate::hms(t, quiet = TRUE)
+  return(lubridate::hour(period)*60 + lubridate::minute(period) + lubridate::second(period)/60)
+}
+
+# Data Cleaning Pipeline
+clean_df <- ironman %>% 
+  filter(Total != "", !is.na(Total)) %>%
+  mutate(
+    Swim_Min = time_to_min(Swim),
+    Bike_Min = time_to_min(Bike),
+    Run_Min = time_to_min(Run),
+    Total_Min = time_to_min(Total),
+    Transition_Min = Total_Min - (Swim_Min + Bike_Min + Run_Min),
+    Gender_Code = str_sub(AG, 1, 1),
+    Age_Category = str_sub(AG, 2)
+  ) %>%
+  mutate(
+    Gender = ifelse(Gender_Code == "M", "Male", "Female"),
+    Transition_Min = ifelse(Transition_Min < 0, NA, Transition_Min)
+  ) %>%
+  filter(!is.na(Transition_Min))
+```
+
+# **3. ANALYSIS**
+*Distribution of Transition Times*
+First, we examined the distribution of time spent in transition across the entire field of athletes.
+
+
+```{r plot-histogram, fig.cap="Figure 1: Histogram showing the distribution of combined transition times. The red dashed line indicates the median."}
+
+median_val <- median(clean_df$Transition_Min, na.rm = TRUE)
+
+ggplot(clean_df, aes(x = Transition_Min)) +
+  
+  # Smooth gradient-style histogram
+  geom_histogram(
+    binwidth = 1,
+    aes(y = after_stat(count)),
+    fill = "#1f77b4",
+    alpha = 0.85,
+    color = "white",
+    linewidth = 0.3
+  ) +
+  
+  # Optional: density curve for shape understanding
+  geom_density(
+    aes(y = after_stat(count)), # Updated from ..count.. to count
+    color = "#ff7f0e",
+    linewidth = 1,
+    alpha = 0.8
+  ) +
+  
+  # Median line
+  geom_vline(
+    xintercept = median_val,
+    color = "#d62728",
+    linetype = "dashed",
+    linewidth = 1
+  ) +
+  
+  # Median label with background
+  annotate(
+    "label",
+    x = median_val + 3,
+    y = max(table(cut(clean_df$Transition_Min, breaks = 50))) * 0.9,
+    label = paste0("Median: ", round(median_val, 1), " min"),
+    fill = "#d62728",
+    color = "white",
+    size = 4,
+    # label.size = 0,  <-- REMOVED THIS LINE to fix the warning
+    alpha = 0.9
+  ) +
+  
+  labs(
+    title = "Distribution of Transition Times (T1 + T2)",
+    subtitle = "Most athletes spend 10–25 minutes; right-skew shows slower outliers",
+    x = "Transition Time (Minutes)",
+    y = "Number of Athletes"
+  ) +
+  
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold", size = 18),
+    plot.subtitle = element_text(size = 13, color = "gray30"),
+    axis.text = element_text(color = "gray20"),
+    axis.title = element_text(face = "bold"),
+    panel.grid.minor = element_blank(),
+    panel.grid.major.x = element_blank(),
+    plot.background = element_rect(fill = "white", color = NA),
+    panel.border = element_blank()
+  )
+```
+
+*Observation: The data reveals that the median athlete spends approximately 17.8 minutes changing gear. The distribution is notably right-skewed. While the "competitive core" of the group completes their tasks in 10–15 minutes, there is a significant "long tail" of athletes taking 30, 40, or even 50+ minutes. This suggests that for many participants, transition is a source of significant "free speed" lost to disorganization.*
+
+
+**Impact on Overall Performance**
+Does taking your time in transition help you rest, or does it hurt your race? We analyzed the correlation between transition speed and total finishing time
+```{r plot-scatter, fig.cap="Figure 2: Scatter plot showing the positive correlation between transition time and total race time."}
+# --- 1. CALCULATE STATISTICS ---
+cor_val <- cor(clean_df$Transition_Min, clean_df$Total_Min, use = "complete.obs")
+model <- lm(Total_Min ~ Transition_Min, data = clean_df)
+slope_val <- coef(model)[2]
+
+# --- 2. GENERATE PLOT ---
+ggplot(clean_df, aes(x = Transition_Min, y = Total_Min)) +
+  
+  # Points
+  geom_point(aes(fill = Total_Min), 
+             shape = 21, color = "white", size = 3.5, alpha = 0.8, stroke = 0.5) +
+  
+  # Trend Line
+  geom_smooth(method = "lm", color = "#E74C3C", se = FALSE, linewidth = 1.2) +
+  
+  # Stats Box
+  annotate("label", 
+           x = 0, y = 1000, 
+           label = paste0("Correlation: r = ", round(cor_val, 2), 
+                          "\nSlope: +", round(slope_val, 1), " min/min"), 
+           color = "#2C3E50", fill = "white", size = 4, fontface = "bold", 
+           hjust = 0, vjust = 1,
+           label.padding = unit(0.5, "lines")) +
+  
+  # Color Scale
+  scale_fill_gradient(low = "#1A5276", high = "#AED6F1") +
+  
+  # Zoom In (0-60 mins)
+  coord_cartesian(xlim = c(0, 60), ylim = c(NA, 1000)) +
+  
+  labs(
+    title = "Impact of Transition Efficiency on Race Result",
+    subtitle = "Zoomed view: Focusing on the main cluster of athletes (<60 min transition).",
+    x = "Time Spent in Transition (Minutes)",
+    y = "Total Race Time (Minutes)",
+    caption = "Data: Ironman Ireland 2022 | Outliers >1000 min hidden for clarity"
+  ) +
+  
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold", size = 18, color = "#2C3E50", margin = margin(b = 10)),
+    plot.subtitle = element_text(size = 12, color = "grey40", margin = margin(b = 20)),
+    legend.position = "none",
+    panel.grid.major = element_line(color = "grey95")
+  )
+```
+
+*Observation:
+There is a moderate-to-strong positive correlation ($r \approx 0.53$). The regression slope is particularly revealing: for every 1 minute an athlete loses in transition, they tend to add roughly 1.3 minutes to their total time. This implies that athletes who are disorganized in transition are likely slower on the course as well, perhaps indicating that "racing mindset" is a holistic skill.*
+
+
+**Consistency by Age Group**
+We investigated how transition behavior changes across age demographics.
+```{r plot-box, fig.cap="Figure 3: Box plot displaying transition time variance by age group. Dots represent individual athletes."}
+# --- 1. PREPARE DATA ---
+plot_data_box <- clean_df %>%
+  # Filter out PRO, Unknown, PC, and 70-74 to keep chart clean and focused
+  filter(Age_Category != "PRO", Age_Category != "Unknown", 
+         Age_Category != "PC", Age_Category != "70-74") %>% 
+  group_by(Age_Category) %>%
+  mutate(Group_Median = median(Transition_Min, na.rm = TRUE)) %>%
+  ungroup()
+
+# --- 2. GENERATE PLOT ---
+ggplot(plot_data_box, aes(x = Age_Category, y = Transition_Min)) +
+  
+  # A. The Box Plot
+  geom_boxplot(aes(fill = Group_Median), 
+               outlier.shape = NA,  
+               alpha = 0.8,         
+               color = "#2C3E50",   
+               width = 0.7) +       
+  
+  # B. Colors (Sunset Gradient)
+  scale_fill_gradientn(colors = c("#FFC300", "#FF5733", "#900C3F", "#581845")) +
+  
+  # C. Annotations
+  annotate("text", x = 3, y = 5, 
+           label = "Younger athletes:\nConsistent & Fast", 
+           color = "#FF5733", size = 3.5, fontface = "bold", lineheight = 0.9) +
+  
+  annotate("text", x = 10, y = 35, 
+           label = "Older athletes:\nHigh Variability", 
+           color = "#581845", size = 3.5, fontface = "bold", lineheight = 0.9) +
+
+  # D. Zoom (0-40 mins for a focused view)
+  coord_cartesian(ylim = c(0, 40)) +
+  
+  labs(
+    title = "Transition Consistency by Age Group",
+    subtitle = "Short boxes (Gold) show consistent pacing. Tall boxes (Purple) show mixed priorities.",
+    x = "Age Group",
+    y = "Minutes in Transition"
+  ) +
+  
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold", size = 18, color = "#2C3E50"),
+    legend.position = "none",
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+```
+
+*Observation: The analysis reveals a "Consistency Gap." Younger age groups (18–34) display short, compact boxes (Gold), indicating a homogeneous approach where almost everyone races for speed. In contrast, older age groups (50+) show much taller boxes (Purple). This indicates high variability: while some masters athletes are as fast as the youth, others take significantly longer, likely prioritizing comfort or safety over pure speed.*
+
+
+**The Strongest Predictor**
+Finally, we compared the correlation of all four disciplines to the final race time to identify the most significant performance indicators.
+```{r plot-correlation, fig.cap="Figure 4: Horizontal bar chart ranking the correlation of each discipline with total race time."}
+# 1. Calculate Correlations
+correlations <- clean_df %>%
+  dplyr::select(Swim_Min, Bike_Min, Run_Min, Transition_Min) %>%
+  cor(clean_df$Total_Min, use = "complete.obs") %>%
+  as.data.frame() 
+
+colnames(correlations) <- "Correlation"
+correlations$Discipline <- rownames(correlations)
+
+# 2. Prepare for Plot
+correlations <- correlations %>%
+  mutate(
+    Type = ifelse(Discipline == "Transition_Min", "Focus", "Normal"),
+    Discipline_Clean = case_when(
+      Discipline == "Bike_Min" ~ "1. Bike",
+      Discipline == "Run_Min" ~ "2. Run",
+      Discipline == "Transition_Min" ~ "3. Transition",
+      Discipline == "Swim_Min" ~ "4. Swim"
+    )
+  )
+
+# 3. Generate Plot
+ggplot(correlations, aes(x = reorder(Discipline_Clean, Correlation), y = Correlation, fill = Type)) +
+  geom_col(width = 0.75, alpha = 0.9) +
+  geom_text(aes(label = round(Correlation, 2)), 
+            hjust = 1.2, color = "white", fontface = "bold", size = 5) +
+  coord_flip() +
+  scale_fill_manual(values = c("Normal" = "#95A5A6", "Focus" = "#E67E22")) +
+  
+  labs(
+    title = "What Predicts Success?",
+    subtitle = "Transition efficiency (Orange) correlates more strongly than Swimming.",
+    x = NULL, y = NULL
+  ) +
+  
+  theme_minimal(base_size = 14) +
+  theme(
+    plot.title = element_text(face = "bold", size = 18, color = "#2C3E50"),
+    legend.position = "none",
+    panel.grid.major = element_blank(),
+    axis.text.y = element_text(size = 12, face = "bold", color = "#2C3E50"),
+    axis.text.x = element_blank()
+  )
+```
+
+*Observation: This is the critical finding of our study. While the Bike (0.91) and Run (0.87) are physically dominant, Transition performance (0.53) correlates more strongly with overall success than the Swim (0.42). This challenges the traditional training focus. For many athletes, time spent practicing transitions may offer a higher "Return on Investment" (ROI) than additional swim training.*
+
+**4. CONCLUSION**
+*Our analysis confirms that the "Fourth Discipline" is a critical component of Ironman racing. We found that transition times are not merely administrative pauses but are strong predictors of overall performance, statistically outweighing the swim leg. The data suggests that while physical fitness dictates the bike and run, organizational efficiency is a distinct skill that separates the top competitors from the rest of the field.*
+
+---
+
+# **5. GROUP CONTRIBUTIONS**
+
+**Statement of Responsibility:**
+
+* "I, **Kandarp Joshi**, had primary responsibility for the **Data Adjustments** section (cleaning pipeline and feature engineering) and the **Correlation Analysis (Plot 4)** in the Analysis section."
+
+* "I, **Vyshnavi Reddy Lakki Reddy**, had primary responsibility for the **Introduction** and **Conclusion** sections, as well as the **Distribution Analysis (Plot 1)**."
+
+* "I, **Harini Mopati**, had primary responsibility for the **Performance Analysis** material, specifically creating the **Scatter Plot (Plot 2)** and writing its accompanying interpretation."
+
+* "I, **Harish Nanjappan Jaganathn**, had primary responsibility for the **Demographics Analysis (Plot 3)** and the final **R Markdown compilation**, formatting, and file preparation."
