@@ -4,24 +4,27 @@ An R Markdown analysis of transition time in Ironman Ireland 2022. The project d
 
 ## Project contents
 
-- analysis/ironman_ireland_2022.Rmd — editable R Markdown source.
-- reports/ironman_ireland_2022.html — rendered report supplied with the project.
-- data/ — expected location for source data, which was not present in the supplied folder.
+- [Analysis source](analysis/ironman_ireland_2022.Rmd) — editable R Markdown.
+- [Rendered report](reports/ironman_ireland_2022.html) — supplied HTML report.
+- [Package installer](install_packages.R) — installs the packages required by the report.
+- [RStudio project](ironman-ireland-transition-analysis.Rproj) — project settings.
+- [Data notes](data/README.md) — expected dataset location and sharing reminder.
 
 ## Run the analysis
 
 The source data file was not present in the supplied project folder. Obtain it from an authorized source and save it as data/ironman (1).Rdata before knitting. The R Markdown source checks for this file and stops with a clear message if it is missing.
 
-Install packages in R:
+Open the RStudio project file, then run:
+
+```r
+source("install_packages.R")
+rmarkdown::render("analysis/ironman_ireland_2022.Rmd")
+```
+
+You can also install packages manually:
 
 ```r
 install.packages(c("tidyverse", "lubridate", "hms", "scales", "rmarkdown"))
-```
-
-Then render from the repository root:
-
-```r
-rmarkdown::render("analysis/ironman_ireland_2022.Rmd")
 ```
 
 ## Analysis summary
@@ -36,4 +39,4 @@ Transition time is calculated using total time, so correlating it with total tim
 
 ## Group project
 
-This analysis was completed as a group project. The source report records each member’s contribution. Keep that attribution intact when sharing or adapting the work.
+This analysis was completed as a group project. The rendered report preserves the original member contribution statement. Keep that attribution intact when sharing or adapting the work.
